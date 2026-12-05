@@ -95,17 +95,25 @@ function markReady(config, videoId, lang, fileId) {
   state.ready[readyKey(hashOf(config), videoId, lang)] = { fileId, at: Date.now() };
   persist();
 }
+/** Source chosen for an upcoming episode; listed (and auto-selected) before it is translated. */
+function markPending(config, videoId, lang, fileId) {
+  state.ready[readyKey(hashOf(config), videoId, lang)] = { fileId, at: Date.now(), pending: true };
+  persist();
+}
+const PENDING_TTL_MS = 7 * 24 * 60 * 60 * 1000;
 
-/** Ready entries for the subtitle list (only for translations still in cache). */
-async function readyEntries(config, videoId, { hasCached, urlExtension = '.srt', label = 'PT-BR · IA ✓' } = {}) {
+/** Entries for the subtitle list: finished translations (✓) and ones planned for this episode. */
+async function readyEntries(config, videoId, { hasCached, urlExtension = '.srt' } = {}) {
   const out = [];
   if (!parseSeriesId(videoId) && !/^tt\d+$/.test(String(videoId || ''))) return out;
   for (const lang of config?.targetLanguages || []) {
     const ready = getReady(config, videoId, lang);
     if (!ready) continue;
-    try {
-      if (hasCached && !(await hasCached(ready.fileId, lang, config))) continue;
-    } catch (_) { continue; }
+    let cached = false;
+    try { cached = hasCached ? await hasCached(ready.fileId, lang, config) : false; } catch (_) { cached = false; }
+    // Finished, or chosen for this episode and not translated yet (selecting it starts or joins the translation).
+    if (!cached && !(ready.pending && Date.now() - ready.at < PENDING_TTL_MS)) continue;
+    const label = `${lang === 'pob' ? 'PT-BR' : String(lang).toUpperCase()} · IA${cached ? ' ✓' : ''}`;
     out.push({
       id: `ready_${ready.fileId}_${lang}`,
       lang,
@@ -306,17 +314,14 @@ function maybeSchedule({ config, sourceFileId, targetLang, videoId, deps }) {
   triggered.set(trigKey, true);
   const original = sourceInfo.get(`${hash}|${sourceFileId}`) || {};
 
-  const run = async () => {
-    // Let the episode being watched finish first, so its glossary feeds the next ones.
-    const until = Date.now() + WAIT_FOR_CACHE_MS;
-    while (Date.now() < until && !(await deps.hasCached(sourceFileId, targetLang, config).catch(() => false))) {
-      await sleep(15_000);
-    }
-    await sleep(45_000); // glossary extraction runs right after the translation is saved
+  // 1) Right away: choose the source for the next episodes and publish them as entries,
+  //    so the player auto-selects the same translation even before it is finished.
+  const plan = async () => {
+    const picks = [];
     let { season, episode } = series;
-    let done = 0;
+    let found = 0;
     let misses = 0;
-    while (done < NEXT_EPISODES && misses < 2) {
+    while (found < NEXT_EPISODES && misses < 2) {
       episode += 1;
       let nextId = `${series.imdb}:${season}:${episode}`;
       let info = await searchEpisode(deps, config, nextId);
@@ -331,30 +336,53 @@ function maybeSchedule({ config, sourceFileId, targetLang, videoId, deps }) {
           continue;
         }
       }
-      done++;
+      found++;
       if (info.hasTarget) {
         log.warn(() => `[ForkSeries] ${nextId} already has Portuguese subtitles, skipping`);
         continue;
       }
-      const qKey = `${hash}|${nextId}|${targetLang}`;
       const ready = getReady(config, nextId, targetLang);
-      if (queued.has(qKey) || (ready && await deps.hasCached(ready.fileId, targetLang, config).catch(() => false))) continue;
+      if (ready?.fileId && info.sourceFileIds.includes(ready.fileId)) {
+        picks.push({ nextId, fileId: ready.fileId });
+        continue;
+      }
       const candidates = info.sourceFileIds.map(fileId => ({ fileId, ...(sourceInfo.get(`${hash}|${fileId}`) || {}) }));
       const pick = pickMatchingSource(original, candidates);
       if (!pick) continue;
+      markPending(config, nextId, targetLang, pick.fileId);
+      log.warn(() => `[ForkSeries] Planned ${nextId} → ${targetLang} from ${pick.provider} "${pick.name}" (score ${pick.score.toFixed(2)})`);
+      picks.push({ nextId, fileId: pick.fileId });
+    }
+    return picks;
+  };
+
+  // 2) In the background, one at a time: translate the planned episodes.
+  const translateAll = async (picks) => {
+    // Let the episode being watched finish first, so its glossary feeds the next ones.
+    const until = Date.now() + WAIT_FOR_CACHE_MS;
+    while (Date.now() < until && !(await deps.hasCached(sourceFileId, targetLang, config).catch(() => false))) {
+      await sleep(15_000);
+    }
+    await sleep(45_000); // glossary extraction runs right after the translation is saved
+    for (const { nextId, fileId } of picks) {
+      const qKey = `${hash}|${nextId}|${targetLang}|${fileId}`;
+      if (queued.has(qKey) || await deps.hasCached(fileId, targetLang, config).catch(() => false)) continue;
       if (!takeDailySlot()) {
-        log.warn(() => `[ForkSeries] daily limit (${MAX_PER_DAY}) reached, not pre-translating ${nextId}`);
+        log.warn(() => `[ForkSeries] daily limit (${MAX_PER_DAY}) reached; ${nextId} will translate when played`);
         return;
       }
       queued.set(qKey, true);
-      log.warn(() => `[ForkSeries] Pre-translating ${nextId} → ${targetLang} from ${pick.provider} "${pick.name}" (score ${pick.score.toFixed(2)})`);
-      await deps.translate(config, pick.fileId, targetLang, nextId).catch(e => log.warn(() => `[ForkSeries] translate ${nextId} failed: ${e.message}`));
-      const until = Date.now() + WAIT_FOR_CACHE_MS;
-      while (Date.now() < until && !(await deps.hasCached(pick.fileId, targetLang, config).catch(() => false))) {
+      log.warn(() => `[ForkSeries] Pre-translating ${nextId} → ${targetLang} (${fileId})`);
+      await deps.translate(config, fileId, targetLang, nextId).catch(e => log.warn(() => `[ForkSeries] translate ${nextId} failed: ${e.message}`));
+      const waitUntil = Date.now() + WAIT_FOR_CACHE_MS;
+      while (Date.now() < waitUntil && !(await deps.hasCached(fileId, targetLang, config).catch(() => false))) {
         await sleep(15_000);
       }
     }
   };
+
+  const planned = plan().catch(e => { log.warn(() => `[ForkSeries] plan failed: ${e.message}`); return []; });
+  const run = () => planned.then(translateAll);
 
   const prev = chains.get(hash) || Promise.resolve();
   const next = prev.then(run).catch(e => log.warn(() => `[ForkSeries] schedule failed: ${e.message}`));
