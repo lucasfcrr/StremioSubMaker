@@ -12,10 +12,10 @@ const path = require('path');
 const log = require('../utils/logger');
 
 const STORE_PATH = process.env.FORK_USAGE_STORE || path.join(__dirname, '..', '..', 'data', 'fork-usage.json');
-const DAILY_USD_CAP = Number(process.env.FORK_DAILY_USD_CAP) || 0.4; // ~R$2/day
 const KEEP_DAYS = 60;
 
 const num = (v, d) => (Number.isFinite(Number(v)) && v !== undefined && v !== '' ? Number(v) : d);
+const DAILY_USD_CAP = num(process.env.FORK_DAILY_USD_CAP, 0.4); // US$/day; 0 = no cap
 const PRICES = {
   lite: { in: num(process.env.FORK_PRICE_LITE_IN, 0.25), out: num(process.env.FORK_PRICE_LITE_OUT, 1.5) },
   flash: { in: num(process.env.FORK_PRICE_FLASH_IN, 0.5), out: num(process.env.FORK_PRICE_FLASH_OUT, 3.0) },

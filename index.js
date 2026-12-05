@@ -4105,7 +4105,7 @@ app.get('/fork/usage', (req, res) => {
             ...Object.entries(d.models).map(([k, m]) =>
                 `    ${k.padEnd(40)} entrada ${m.input}  saída ${m.output} (raciocínio ${m.thoughts})  US$ ${m.usd.toFixed(3)}`)
         ].join(NL));
-        res.send([`Gasto estimado com Gemini (limite diário US$ ${forkUsage.DAILY_USD_CAP.toFixed(2)})`, '', ...rows].join(NL) + NL);
+        res.send([`Gasto estimado com Gemini (limite diário: ${forkUsage.DAILY_USD_CAP > 0 ? 'US$ ' + forkUsage.DAILY_USD_CAP.toFixed(2) : 'sem limite'})`, '', ...rows].join(NL) + NL);
     } catch (_) {
         res.send('Sem uso registrado ainda.' + NL);
     }
