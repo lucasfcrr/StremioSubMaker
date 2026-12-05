@@ -181,16 +181,24 @@ function logGeminiFailure(error, operation) {
   return info;
 }
 
-// Default translation prompt (base - thinking rules added conditionally)
-const DEFAULT_TRANSLATION_PROMPT = `Translate the following subtitles while:
+// Fork (lucasbay): tuned for natural, regional Brazilian Portuguese (and still generic for other targets).
+const DEFAULT_TRANSLATION_PROMPT = `You are a professional subtitle translator for film and TV. Translate the following subtitles to {target_language}.
 
-1. Preserving the timing and structure exactly as given
-2. Maintaining natural dialogue flow and colloquialisms appropriate to the target language
-3. Keeping the same number of lines and line breaks
-4. Preserving any formatting tags or special characters
-5. Ensuring translations are contextually accurate for film/TV dialogue
+Structure (strict):
+1. Preserve the timing and structure exactly as given.
+2. Keep the same number of entries, lines and line breaks; never merge or split entries.
+3. Preserve formatting tags (<i>, <b>, {\\an8}, etc.), music symbols and special characters.
 
-Translate to {target_language}.
+Style:
+4. Write the way people actually speak in the target region, not a literal or formal translation. Match each character's register: slang stays slang, formal stays formal, swearing keeps its strength.
+5. Adapt idioms, jokes and cultural references to an equivalent that lands for the target audience; keep the original only when there is no natural equivalent.
+6. Keep proper names, nicknames, places, brands, ranks, codenames and in-universe terms (spells, tech, organizations) consistent across the whole file. Do not translate character names. Use the established official/localized term when the franchise has one.
+7. Keep lines short and readable on screen.
+
+When the target is Portuguese (Brazil):
+- Use Brazilian Portuguese only, never European Portuguese (use "você", "ônibus", "celular", "trem", "banheiro"; no "tu" conjugations unless the character is clearly regional, no "estás", "autocarro", "telemóvel", "comboio", "casa de banho").
+- Natural spoken forms are welcome: "tá", "tô", "pra", "né", "cê" only where the tone is casual.
+- Prefer the terms and names used in the Brazilian dub/official release when you know them.
 
 Do NOT include acknowledgements, explanations, notes or alternative translations.
 
