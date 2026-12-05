@@ -5498,7 +5498,7 @@ app.get('/addon/:config/translate/:sourceFileId/:targetLang', normalizeSubtitleF
             entry.times.push(now);
             firstClickTracker.set(clickKey, entry);
 
-            if (entry.times.length >= 3) {
+            if (entry.times.length >= 3 && process.env.DISABLE_RAPID_LOAD_PURGE !== 'true') { // Fork: players that poll would trip it
                 // SAFETY CHECK: Block cache reset if translation is in progress
                 const shouldBlock = await shouldBlockCacheReset(clickKey, sourceFileId, config, targetLang);
 
@@ -5812,7 +5812,7 @@ app.get('/addon/:config/learn/:sourceFileId/:targetLang', normalizeSubtitleForma
             entry.times.push(now);
             firstClickTracker.set(clickKey, entry);
 
-            if (entry.times.length >= 3) {
+            if (entry.times.length >= 3 && process.env.DISABLE_RAPID_LOAD_PURGE !== 'true') { // Fork: players that poll would trip it
                 // SAFETY CHECK: Block cache reset if translation is in progress
                 const shouldBlock = await shouldBlockCacheReset(clickKey, sourceFileId, config, targetLang);
 

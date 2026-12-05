@@ -214,7 +214,8 @@ function maybeConvertToSRT(content, config) {
 // Using atomic counters with TTL for automatic cleanup of orphaned counts
 const USER_CONCURRENCY_PREFIX = 'user_translations:';
 const USER_CONCURRENCY_TTL_SECONDS = 30 * 60; // 30 min TTL (safety net for orphaned counts)
-const DEFAULT_MAX_CONCURRENT_TRANSLATIONS_PER_USER = 3;
+// Fork: overridable on a private server (MAX_CONCURRENT_TRANSLATIONS_PER_USER in .env)
+const DEFAULT_MAX_CONCURRENT_TRANSLATIONS_PER_USER = Math.max(1, parseInt(process.env.MAX_CONCURRENT_TRANSLATIONS_PER_USER, 10) || 3);
 const GEMMA_MAX_CONCURRENT_TRANSLATIONS_PER_USER = 2;
 
 /**
