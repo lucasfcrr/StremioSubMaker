@@ -1,0 +1,15 @@
+# Fork (lucasbay): run next to the aio-custom stack. Caddy reaches it over aio-custom_default;
+# the port is published on localhost only.
+# Usage: docker compose -f docker-compose.yaml -f docker-compose.lucasbay.yaml up -d --build
+services:
+  submaker:
+    ports: !override
+      - "127.0.0.1:7001:7001"
+    environment:
+      - TZ=America/Sao_Paulo
+    networks:
+      - stremio-network
+      - aio-custom_default
+networks:
+  aio-custom_default:
+    external: true
