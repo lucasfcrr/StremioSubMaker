@@ -258,7 +258,7 @@ ${pairs}`;
   }
   state.glossary[glossaryKey(imdb, lang)] = { terms: merged.slice(0, GLOSSARY_MAX_TERMS), updatedAt: Date.now() };
   persist();
-  log.info(() => `[ForkSeries] Glossary ${imdb}/${lang}: ${merged.length} terms`);
+  log.warn(() => `[ForkSeries] Glossary ${imdb}/${lang}: ${merged.length} terms`);
 }
 
 /** Called by performTranslation after a translation is saved. Never throws. */
@@ -327,7 +327,7 @@ function maybeSchedule({ config, sourceFileId, targetLang, videoId, deps }) {
       }
       done++;
       if (info.hasTarget) {
-        log.info(() => `[ForkSeries] ${nextId} already has Portuguese subtitles, skipping`);
+        log.warn(() => `[ForkSeries] ${nextId} already has Portuguese subtitles, skipping`);
         continue;
       }
       const qKey = `${hash}|${nextId}|${targetLang}`;
@@ -341,7 +341,7 @@ function maybeSchedule({ config, sourceFileId, targetLang, videoId, deps }) {
         return;
       }
       queued.set(qKey, true);
-      log.info(() => `[ForkSeries] Pre-translating ${nextId} → ${targetLang} from ${pick.provider} "${pick.name}" (score ${pick.score.toFixed(2)})`);
+      log.warn(() => `[ForkSeries] Pre-translating ${nextId} → ${targetLang} from ${pick.provider} "${pick.name}" (score ${pick.score.toFixed(2)})`);
       await deps.translate(config, pick.fileId, targetLang, nextId).catch(e => log.warn(() => `[ForkSeries] translate ${nextId} failed: ${e.message}`));
       const until = Date.now() + WAIT_FOR_CACHE_MS;
       while (Date.now() < until && !(await deps.hasCached(pick.fileId, targetLang, config).catch(() => false))) {
