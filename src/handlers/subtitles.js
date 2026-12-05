@@ -869,7 +869,18 @@ function msToSrtTime(ms) {
   return `${pad(hh)}:${pad(mm)}:${pad(ss)},${String(mmm).padStart(3, '0')}`;
 }
 
-function buildPartialSrtWithTail(mergedSrt, uiLanguage = 'en') {
+// Fork: one progress line in the in-progress cue, e.g. "Progresso: 45% (180/400 falas) · traduzido até 00:32:10".
+// The Nuvio fork reads the percentage from it to show a badge and say when the subtitle is ready.
+function formatTranslationProgressLine(progress, translatedUntil) {
+  const total = Number(progress && progress.totalEntries) || 0;
+  if (!total) return '';
+  const done = Math.min(Number(progress.completedEntries) || 0, total);
+  const pct = Math.max(0, Math.min(99, Math.floor((done / total) * 100)));
+  const until = translatedUntil ? ` · traduzido até ${String(translatedUntil).split(',')[0]}` : '';
+  return `\nProgresso: ${pct}% (${done}/${total} falas)${until}`;
+}
+
+function buildPartialSrtWithTail(mergedSrt, uiLanguage = 'en', progress = null) {
   const t = getTranslator(uiLanguage);
   try {
     if (!mergedSrt || typeof mergedSrt !== 'string' || mergedSrt.trim().length === 0) {
@@ -906,7 +917,7 @@ function buildPartialSrtWithTail(mergedSrt, uiLanguage = 'en') {
     const tail = {
       id: reindexed.length + 1,
       timecode: `${tailStart} --> 04:00:00,000`,
-      text: `${t('subtitle.loadingTitle', {}, 'TRANSLATION IN PROGRESS')}\n${t('subtitle.loadingTail', {}, 'Reload this subtitle later to get more')}`
+      text: `${t('subtitle.loadingTitle', {}, 'TRANSLATION IN PROGRESS')}${formatTranslationProgressLine(progress, end)}\n${t('subtitle.loadingTail', {}, 'Reload this subtitle later to get more')}`
     };
     const full = [...reindexed, tail];
     return toSRT(full);
@@ -5604,7 +5615,7 @@ async function performTranslation(sourceFileId, targetLanguage, config, { cacheK
           let skippedDuplicatePayload = false;
           const persistPartial = async (partialText) => {
             if (partialDeliveryDisabled) return false;
-            const partialSrt = buildPartialSrtWithTail(partialText, config.uiLanguage || 'en');
+            const partialSrt = buildPartialSrtWithTail(partialText, config.uiLanguage || 'en', progress);
             if (!partialSrt || partialSrt.length === 0) return false;
             const partialFingerprint = crypto.createHash('sha1').update(partialSrt).digest('hex');
             if (partialFingerprint && partialFingerprint === lastPartialSavedFingerprint) {
