@@ -307,6 +307,12 @@ function maybeSchedule({ config, sourceFileId, targetLang, videoId, deps }) {
   const original = sourceInfo.get(`${hash}|${sourceFileId}`) || {};
 
   const run = async () => {
+    // Let the episode being watched finish first, so its glossary feeds the next ones.
+    const until = Date.now() + WAIT_FOR_CACHE_MS;
+    while (Date.now() < until && !(await deps.hasCached(sourceFileId, targetLang, config).catch(() => false))) {
+      await sleep(15_000);
+    }
+    await sleep(45_000); // glossary extraction runs right after the translation is saved
     let { season, episode } = series;
     let done = 0;
     let misses = 0;
@@ -351,7 +357,7 @@ function maybeSchedule({ config, sourceFileId, targetLang, videoId, deps }) {
   };
 
   const prev = chains.get(hash) || Promise.resolve();
-  const next = prev.then(() => sleep(20_000)).then(run).catch(e => log.warn(() => `[ForkSeries] schedule failed: ${e.message}`));
+  const next = prev.then(run).catch(e => log.warn(() => `[ForkSeries] schedule failed: ${e.message}`));
   chains.set(hash, next);
   next.finally(() => { if (chains.get(hash) === next) chains.delete(hash); });
 }
