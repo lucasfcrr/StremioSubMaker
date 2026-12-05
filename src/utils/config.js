@@ -765,6 +765,12 @@ function normalizeConfig(config) {
     mergedConfig.geminiApiKey = singleKey;
   }
 
+  // Fork: private server, so a config without its own Gemini key uses the server's (GEMINI_API_KEY in .env).
+  if (!mergedConfig.geminiApiKey && process.env.GEMINI_API_KEY) {
+    mergedConfig.geminiApiKey = process.env.GEMINI_API_KEY.trim();
+    if (mergedConfig.geminiApiKeys.length === 0) mergedConfig.geminiApiKeys = [mergedConfig.geminiApiKey];
+  }
+
   // Normalize rotation mode - only allow valid values
   const validRotationModes = ['per-request', 'per-batch'];
   if (!validRotationModes.includes(mergedConfig.geminiKeyRotationMode)) {
