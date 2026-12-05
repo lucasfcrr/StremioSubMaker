@@ -488,6 +488,30 @@ function buildStremioSubtitleVariantLabel(subtitle, fallbackIndex = 0) {
   return parts.length > 0 ? parts.join(' • ') : `Subtitle #${fallbackIndex + 1}`;
 }
 
+// Fork (lucasbay): short labels, "PT-BR · SubSource 2", instead of the release file name.
+const FORK_LANG_SHORT = { pob: 'PT-BR', ptbr: 'PT-BR', 'pt-br': 'PT-BR', por: 'PT', eng: 'EN', spa: 'ES', spn: 'ES-LA', fre: 'FR', fra: 'FR', ger: 'DE', deu: 'DE', ita: 'IT', jpn: 'JA', kor: 'KO', chi: 'ZH', zho: 'ZH' };
+const FORK_PROVIDER_SHORT = [
+  [/opensubtitles/i, 'OpenSubtitles'], [/subdl/i, 'SubDL'], [/subsource/i, 'SubSource'],
+  [/thesubtitledb|subtitle database|tsdb/i, 'SubtitleDB'], [/stremio-community|^scs|community/i, 'Comunidade'],
+  [/wyzie/i, 'Wyzie'], [/subs\.?ro/i, 'Subs.ro'], [/jimaku/i, 'Jimaku'], [/embedded/i, 'Embutida']
+];
+function forkShortLang(code) {
+  const c = String(code || '').toLowerCase();
+  return FORK_LANG_SHORT[c] || c.toUpperCase() || '?';
+}
+function forkShortProvider(subtitle) {
+  const raw = String(subtitle?.provider || String(subtitle?.fileId || '').split('_')[0] || '');
+  const hit = FORK_PROVIDER_SHORT.find(([re]) => re.test(raw));
+  return hit ? hit[1] : (raw && !/^\d+$/.test(raw) ? raw.charAt(0).toUpperCase() + raw.slice(1) : 'OpenSubtitles');
+}
+/** "PT-BR · SubSource", numbered from the 2nd of the same language and source. */
+function forkShortSubtitleLabel(subtitle, counters) {
+  const base = `${forkShortLang(subtitle?.languageCode)} · ${forkShortProvider(subtitle)}`;
+  const n = (counters.get(base) || 0) + 1;
+  counters.set(base, n);
+  return n > 1 ? `${base} ${n}` : base;
+}
+
 function getMaxSubtitlesPerLanguage(config) {
   return Number.isFinite(config?.maxSubtitlesPerLanguage)
     ? config.maxSubtitlesPerLanguage
@@ -3485,6 +3509,7 @@ function createSubtitleHandler(config) {
 
       // Convert to Stremio subtitle format
       // Validate required fields before creating response objects
+      const forkLabelCounters = new Map(); // Fork: short labels
       const stremioSubtitles = filteredFoundSubtitles
         .filter(sub => {
           // Validate required fields exist and have valid values
@@ -3509,7 +3534,7 @@ function createSubtitleHandler(config) {
             lang: displayLang,
             // Newer Stremio clients show `label` in the per-language variants
             // pane. Older clients ignore it and keep using `lang`.
-            label: buildStremioSubtitleVariantLabel(sub, subtitleIndex),
+            label: forkShortSubtitleLabel(sub, forkLabelCounters),
             url: `{{ADDON_URL}}/${subtitleRouteBase}/${toPathSegment(sub.fileId)}/${toPathSegment(sub.languageCode)}${urlExtension}`
           };
 
@@ -3630,6 +3655,7 @@ function createSubtitleHandler(config) {
         // For each target language, create a translation entry for each source subtitle
         // Translation entries are created from the already-limited source subtitles (16 per source language)
         for (const targetLang of targetLangsForTranslation) {
+          const forkTranslateLabelCounters = new Map(); // Fork: short labels
           const baseName = getLanguageName(targetLang) || targetLang;
           const displayName = `Make ${baseName}`;
           log.debug(() => `[Subtitles] Creating translation entries for ${displayName} (${targetLang})`);
@@ -3648,7 +3674,7 @@ function createSubtitleHandler(config) {
             const translationEntry = {
               id: `translate_${sourceSub.fileId}_to_${targetLang}`,
               lang: displayName, // Display as "Make Language" in Stremio UI
-              label: `${displayName} • ${buildStremioSubtitleVariantLabel(sourceSub, sourceIndex)}`,
+              label: `Traduzir p/ ${forkShortLang(targetLang)} (IA) · de ${forkShortSubtitleLabel(sourceSub, forkTranslateLabelCounters)}`,
               url: `{{ADDON_URL}}/translate/${sourceSub.fileId}/${targetLang}${translationUrlExtension}${translateQuery}`
             };
             translationEntries.push(translationEntry);
