@@ -14,6 +14,7 @@ const path = require('path');
 const { LRUCache } = require('lru-cache');
 const log = require('../utils/logger');
 const { DEFAULT_TRANSLATION_PROMPT } = require('../services/gemini');
+const forkUsage = require('./usageMeter');
 
 const NEXT_EPISODES = Math.max(0, parseInt(process.env.FORK_PRETRANSLATE_NEXT, 10) || 2);
 const MAX_PER_DAY = Math.max(1, parseInt(process.env.FORK_PRETRANSLATE_MAX_PER_DAY, 10) || 20);
@@ -241,6 +242,7 @@ async function callGeminiJson(apiKey, prompt) {
   });
   if (!res.ok) throw new Error(`Gemini HTTP ${res.status}`);
   const data = await res.json();
+  forkUsage.record(GLOSSARY_MODEL, data?.usageMetadata, 'glossary');
   const text = data?.candidates?.[0]?.content?.parts?.map(p => p.text || '').join('') || '[]';
   return JSON.parse(text);
 }
@@ -376,6 +378,10 @@ function maybeSchedule({ config, sourceFileId, targetLang, videoId, deps }) {
     for (const { nextId, fileId } of picks) {
       const qKey = `${hash}|${nextId}|${targetLang}|${fileId}`;
       if (queued.has(qKey) || await deps.hasCached(fileId, targetLang, config).catch(() => false)) continue;
+      if (forkUsage.overDailyCap()) {
+        log.warn(() => `[ForkSeries] ${forkUsage.capMessage()} Not pre-translating ${nextId}.`);
+        return;
+      }
       if (!takeDailySlot()) {
         log.warn(() => `[ForkSeries] daily limit (${MAX_PER_DAY}) reached; ${nextId} will translate when played`);
         return;

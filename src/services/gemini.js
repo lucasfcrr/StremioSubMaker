@@ -204,6 +204,8 @@ Do NOT include acknowledgements, explanations, notes or alternative translations
 
 Output ONLY the translated content, nothing else.`;
 
+const forkUsage = require('../fork/usageMeter'); // Fork: spend meter
+
 class GeminiService {
   constructor(apiKey, model = '', advancedSettings = {}) {
     this.apiKey = typeof apiKey === 'string' ? apiKey.trim() : apiKey;
@@ -772,6 +774,7 @@ class GeminiService {
         }
 
         const candidate = response.data.candidates[0];
+        forkUsage.record(this.model, response.data.usageMetadata); // Fork
 
         // Aggregate all parts text
         const aggregatedText = candidate?.content?.parts?.map(p => (p && typeof p.text === 'string') ? p.text : '').join('') || '';
@@ -906,6 +909,7 @@ class GeminiService {
           let safetyRatings = null;
           let rawStream = '';
 
+          let streamUsage = null; // Fork
           const processPayload = (payloadStr) => {
             if (!payloadStr || !payloadStr.trim()) return;
             const cleaned = payloadStr.trim().startsWith('data:')
@@ -926,6 +930,7 @@ class GeminiService {
               }
             }
 
+            if (data.usageMetadata) streamUsage = data.usageMetadata; // Fork: cumulative, last one wins
             const candidate = data?.candidates?.[0];
             if (candidate && candidate.finishReason) {
               finishReason = candidate.finishReason;
@@ -963,6 +968,7 @@ class GeminiService {
               if (buffer && buffer.trim()) {
                 processPayload(buffer);
               }
+              forkUsage.record(this.model, streamUsage); // Fork
 
               if (!aggregated && rawStream.trim()) {
                 try {

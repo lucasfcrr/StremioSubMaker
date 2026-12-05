@@ -4091,6 +4091,26 @@ app.post('/api/create-session', sessionCreationLimiter, enforceConfigPayloadSize
 // API endpoint to update an existing session. This route never creates: a
 // missing token returns 404 and clients explicitly use the creation-limited
 // POST /api/create-session fallback.
+// Fork: Gemini spend per day (behind Caddy basic auth, like every non-/addon path)
+app.get('/fork/usage', (req, res) => {
+    const NL = String.fromCharCode(10);
+    res.type('text/plain; charset=utf-8');
+    try {
+        const fs = require('fs');
+        const path = require('path');
+        const forkUsage = require('./src/fork/usageMeter');
+        const raw = JSON.parse(fs.readFileSync(path.join(__dirname, 'data', 'fork-usage.json'), 'utf8'));
+        const rows = Object.entries(raw.days || {}).sort().reverse().map(([day, d]) => [
+            `${day}  US$ ${d.usd.toFixed(3)}  (~R$ ${(d.usd * 6).toFixed(2)})  ${d.requests} pedidos`,
+            ...Object.entries(d.models).map(([k, m]) =>
+                `    ${k.padEnd(40)} entrada ${m.input}  saída ${m.output} (raciocínio ${m.thoughts})  US$ ${m.usd.toFixed(3)}`)
+        ].join(NL));
+        res.send([`Gasto estimado com Gemini (limite diário US$ ${forkUsage.DAILY_USD_CAP.toFixed(2)})`, '', ...rows].join(NL) + NL);
+    } catch (_) {
+        res.send('Sem uso registrado ainda.' + NL);
+    }
+});
+
 app.post('/api/update-session/:token', sessionUpdateLimiter, enforceConfigPayloadSize, async (req, res) => {
     try {
         setNoStore(res); // prevent any caching of session tokens

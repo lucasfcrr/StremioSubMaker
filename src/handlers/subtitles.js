@@ -30,6 +30,7 @@ const { StorageFactory, StorageAdapter } = require('../storage');
 const { getCached: getDownloadCached, saveCached: saveDownloadCached } = require('../utils/downloadCache');
 const log = require('../utils/logger');
 const forkSeries = require('../fork/seriesPretranslate'); // Fork: series pre-translation + glossary
+const forkUsage = require('../fork/usageMeter'); // Fork: spend meter + daily cap
 const { handleCaughtError } = require('../utils/errorClassifier');
 const { isHearingImpairedSubtitle } = require('../utils/subtitleFlags');
 const { generateCacheKeys } = require('../utils/cacheKeys');
@@ -5647,6 +5648,7 @@ async function performTranslation(sourceFileId, targetLanguage, config, { cacheK
     let partialDeliveryDisabled = false;
 
     try {
+      if (forkUsage.overDailyCap()) throw new Error(forkUsage.capMessage()); // Fork: daily spend cap
       try { translationEngine.forkExtraInstructions = forkSeries.buildExtraInstructions(config, sourceFileId); } catch (_) { /* Fork: optional */ }
       translatedContent = await translationEngine.translateSubtitle(
         sourceContent,
