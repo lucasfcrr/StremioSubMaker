@@ -7,17 +7,18 @@
  * IMPORTANT: These are default fallback keys. Users should provide their own keys
  * through the configuration page.
  *
+ * Fork: SUBDL/SUBSOURCE can come from the server .env (SUBDL_API_KEY, SUBSOURCE_API_KEY).
  * NOTE: OpenSubtitles uses username/password authentication only (no API keys)
  */
 
 const DEFAULT_API_KEYS = {
   // Sub-DL API Key
   // Get your own at: https://subdl.com/
-  SUBDL: '',
+  SUBDL: process.env.SUBDL_API_KEY || '',
 
   // SubSource API Key (if you have one)
   // Get your own at: https://subsource.net/
-  SUBSOURCE: '',
+  SUBSOURCE: process.env.SUBSOURCE_API_KEY || '',
 
   // Wyzie Subs API Key
   // Get your own at: https://store.wyzie.io/redeem
