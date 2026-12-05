@@ -91,13 +91,17 @@ const readyKey = (hash, videoId, lang) => `${hash}|${videoId}|${String(lang).toL
 function getReady(config, videoId, lang) {
   return state.ready[readyKey(hashOf(config), videoId, lang)] || null;
 }
+const sourceMetaOf = (config, fileId) => {
+  const m = sourceInfo.get(`${hashOf(config)}|${fileId}`) || {};
+  return { provider: m.provider || '', name: m.name || '' };
+};
 function markReady(config, videoId, lang, fileId) {
-  state.ready[readyKey(hashOf(config), videoId, lang)] = { fileId, at: Date.now() };
+  state.ready[readyKey(hashOf(config), videoId, lang)] = { fileId, at: Date.now(), ...sourceMetaOf(config, fileId) };
   persist();
 }
 /** Source chosen for an upcoming episode; listed (and auto-selected) before it is translated. */
 function markPending(config, videoId, lang, fileId) {
-  state.ready[readyKey(hashOf(config), videoId, lang)] = { fileId, at: Date.now(), pending: true };
+  state.ready[readyKey(hashOf(config), videoId, lang)] = { fileId, at: Date.now(), pending: true, ...sourceMetaOf(config, fileId) };
   persist();
 }
 const PENDING_TTL_MS = 7 * 24 * 60 * 60 * 1000;
@@ -312,7 +316,12 @@ function maybeSchedule({ config, sourceFileId, targetLang, videoId, deps }) {
   const trigKey = `${hash}|${videoId}|${targetLang}`;
   if (triggered.has(trigKey)) return;
   triggered.set(trigKey, true);
-  const original = sourceInfo.get(`${hash}|${sourceFileId}`) || {};
+  // Where the watched episode's subtitle came from (memory, or the saved record after a restart).
+  let original = sourceInfo.get(`${hash}|${sourceFileId}`) || {};
+  if (!original.provider) {
+    const saved = state.ready[readyKey(hash, videoId, targetLang)];
+    if (saved?.fileId === sourceFileId && saved.provider) original = { ...original, provider: saved.provider, name: saved.name };
+  }
 
   // 1) Right away: choose the source for the next episodes and publish them as entries,
   //    so the player auto-selects the same translation even before it is finished.
