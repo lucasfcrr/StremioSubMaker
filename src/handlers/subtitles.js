@@ -29,6 +29,7 @@ const { resolveLocalSubtitleHashes, persistLocalHashAssociations } = require('..
 const { StorageFactory, StorageAdapter } = require('../storage');
 const { getCached: getDownloadCached, saveCached: saveDownloadCached } = require('../utils/downloadCache');
 const log = require('../utils/logger');
+const forkSeries = require('../fork/seriesPretranslate'); // Fork: series pre-translation + glossary
 const { handleCaughtError } = require('../utils/errorClassifier');
 const { isHearingImpairedSubtitle } = require('../utils/subtitleFlags');
 const { generateCacheKeys } = require('../utils/cacheKeys');
@@ -3649,6 +3650,7 @@ function createSubtitleHandler(config) {
           seenSourceIds.add(embedded.fileId);
           sourceSubtitles.push(embedded);
         }
+        forkSeries.rememberEpisode(config, id, { foundSubtitles: filteredFoundSubtitles, sourceSubtitles }); // Fork
 
         log.debug(() => `[Subtitles] Found ${sourceSubtitles.length} source language subtitles for translation (providers + embedded)`);
 
@@ -3985,7 +3987,18 @@ function createSubtitleHandler(config) {
       }
 
       // Add special action buttons
+      // Fork: translations already finished for this episode (pre-translated or earlier) come first
+      let forkReadyEntries = [];
+      try {
+        forkReadyEntries = await forkSeries.readyEntries(config, id, {
+          hasCached: module.exports.hasCachedTranslation,
+          urlExtension: translationUrlExtension
+        });
+      } catch (e) {
+        log.warn(() => `[ForkSeries] ready entries failed: ${e.message}`);
+      }
       let allSubtitles = [
+        ...forkReadyEntries,
         ...stremioSubtitles,
         ...translationEntries,
         ...learnEntries,
@@ -5634,6 +5647,7 @@ async function performTranslation(sourceFileId, targetLanguage, config, { cacheK
     let partialDeliveryDisabled = false;
 
     try {
+      try { translationEngine.forkExtraInstructions = forkSeries.buildExtraInstructions(config, sourceFileId); } catch (_) { /* Fork: optional */ }
       translatedContent = await translationEngine.translateSubtitle(
         sourceContent,
         targetLangName,
@@ -5809,6 +5823,8 @@ async function performTranslation(sourceFileId, targetLanguage, config, { cacheK
     } else {
       log.debug(() => `[Translation] Skipped permanent cache write (allow=${allowPermanent}, flag=${ENABLE_PERMANENT_TRANSLATIONS}, persistent=${cacheConfig.persistent !== false}, enabled=${cacheConfig.enabled})`);
     }
+
+    forkSeries.onTranslationComplete({ config, sourceFileId, targetLanguage, sourceContent, translatedContent }); // Fork
 
     // If translation originated from an embedded source, persist to xEmbed cache too
     if (embeddedSource && embeddedSource.videoHash && embeddedSource.trackId && translatedContent) {

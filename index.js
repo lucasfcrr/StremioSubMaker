@@ -53,6 +53,7 @@ const { generateCacheKeys } = require('./src/utils/cacheKeys');
 const { resolveGeminiSamplingParametersEnabled } = require('./src/utils/geminiSampling');
 const { getCached: getDownloadCached, saveCached: saveDownloadCached, getCacheStats: getDownloadCacheStats } = require('./src/utils/downloadCache');
 const { checkOpenSubtitlesDownloadIntent } = require('./src/utils/openSubtitlesDownloadGuard');
+const forkSeries = require('./src/fork/seriesPretranslate'); // Fork: series pre-translation
 const { createSubtitleHandler, handleSubtitleDownload, handleTranslation, createLoadingSubtitle, createSessionTokenErrorSubtitle, createOpenSubtitlesAuthErrorSubtitle, createOpenSubtitlesQuotaExceededSubtitle, createCredentialDecryptionErrorSubtitle, createTranslationErrorSubtitle, readFromPartialCache, hasCachedTranslation, purgeTranslationCache, translationStatus, inFlightTranslations, canUserStartTranslation, getHistoryForUser, migrateHistoryNamespace, resolveHistoryUserHash, saveRequestToHistory, resolveHistoryTitle, enrichHistoryEntriesBackground, maybeConvertToSRT } = require('./src/handlers/subtitles');
 const GeminiService = require('./src/services/gemini');
 const TranslationEngine = require('./src/services/translationEngine');
@@ -5562,6 +5563,32 @@ app.get('/addon/:config/translate/:sourceFileId/:targetLang', normalizeSubtitleF
             res.setHeader('Content-Disposition', `attachment; filename="click_to_translate_${targetLang}.srt"`);
             setSubtitleCacheHeaders(res, 'loading');
             return res.send(clickToTranslateMsg);
+        }
+
+        // Fork: translating a series episode pre-translates the next ones (same source, shared glossary)
+        try {
+            forkSeries.maybeSchedule({
+                config,
+                sourceFileId,
+                targetLang,
+                videoId: String(req.query.videoId || req.query.id || ''),
+                deps: {
+                    search: (cfg, vid) => createSubtitleHandler(cfg)({ type: 'series', id: vid, extra: {} }),
+                    translate: (cfg, fileId, lang, vid) => deduplicate(`translate:${configKey}:${fileId}:${lang}`, () =>
+                        handleTranslation(fileId, lang, cfg, {
+                            waitForFullTranslation: false,
+                            sourceFileId: fileId,
+                            targetLanguage: lang,
+                            filename: '',
+                            videoId: vid,
+                            sourceLanguage: cfg.sourceLanguages?.[0] || 'auto',
+                            from: 'addon'
+                        })),
+                    hasCached: (fileId, lang, cfg) => hasCachedTranslation(fileId, lang, cfg)
+                }
+            });
+        } catch (e) {
+            log.warn(() => `[ForkSeries] schedule hook failed: ${e.message}`);
         }
 
         // Check if already in flight BEFORE logging to reduce confusion

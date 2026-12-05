@@ -536,6 +536,14 @@ class TranslationEngine {
    * @param {Function|null} onStreamChunk - Streaming progress callback (only used when useStreaming=true)
    * @returns {Promise<string>}
    */
+  /** Fork: PT-BR style guide + series glossary, set per translation by performTranslation. */
+  _forkExtraBlock() {
+    const extra = typeof this.forkExtraInstructions === 'string' ? this.forkExtraInstructions.trim() : '';
+    return extra ? `${extra}
+
+` : '';
+  }
+
   async _translateCall(batchText, targetLanguage, prompt, useStreaming, onStreamChunk) {
     if (useStreaming && typeof this.gemini.streamTranslateSubtitle === 'function') {
       return this.gemini.streamTranslateSubtitle(
@@ -1773,7 +1781,7 @@ CRITICAL RULES:
 6. Use appropriate colloquialisms for ${targetLabel}
 7. Preserve any existing formatting tags${context ? '\n8. Use the provided context to ensure consistency' : ''}
 
-Do NOT add acknowledgements, explanations, notes, or commentary.
+${this._forkExtraBlock()}Do NOT add acknowledgements, explanations, notes, or commentary.
 Do not skip, merge, or split entries. NEVER output markdown.
 Do not include any timestamps/timecodes.
 
@@ -1846,7 +1854,7 @@ TRANSLATION STYLE:
 4. For lyrics, prioritize maintaining rhythm and intent; if preserving rhythm conflicts with literal meaning, opt for natural phrasing that captures the essence. For non-dialogue text (e.g., [sigh]), preserve meaning and tags
 5. Preserve any existing formatting tags
 
-Do NOT add acknowledgements, explanations, notes, or commentary.
+${this._forkExtraBlock()}Do NOT add acknowledgements, explanations, notes, or commentary.
 Do not skip, merge, or split entries. NEVER output markdown.
 
 YOUR RESPONSE MUST be a JSON array: [{"id":1,"text":"..."},{"id":2,"text":"..."}]
@@ -2227,7 +2235,7 @@ CRITICAL RULES:
 6. Use appropriate colloquialisms for ${targetLabel}
 7. Preserve any existing formatting tags${context ? '\n8. Use the provided context to ensure consistency' : ''}
 
-Do NOT add acknowledgements, explanations, notes, or commentary.
+${this._forkExtraBlock()}Do NOT add acknowledgements, explanations, notes, or commentary.
 Do not skip, merge, or split entries. NEVER output markdown.
 Do not include any timestamps/timecodes.
 ${context ? 'Do not translate context entries - only translate numbered entries.' : ''}
