@@ -153,7 +153,9 @@ class TheSubtitleDatabaseService {
             baseURL: API_BASE_URL,
             headers: {
                 'User-Agent': USER_AGENT,
-                Accept: 'application/json, text/plain, text/vtt, application/x-subrip, */*'
+                Accept: 'application/json, text/plain, text/vtt, application/x-subrip, */*',
+                // Fork: optional account key (higher limits); docs: Authorization: Bearer sdb_...
+                ...(process.env.TSDB_API_KEY ? { Authorization: `Bearer ${process.env.TSDB_API_KEY}` } : {})
             },
             httpAgent,
             httpsAgent,
@@ -232,7 +234,8 @@ class TheSubtitleDatabaseService {
             timeout,
             headers: {
                 'User-Agent': USER_AGENT,
-                Accept: 'application/octet-stream, text/plain, text/vtt, application/x-subrip, */*'
+                Accept: 'application/octet-stream, text/plain, text/vtt, application/x-subrip, */*',
+                ...(process.env.TSDB_API_KEY ? { Authorization: `Bearer ${process.env.TSDB_API_KEY}` } : {})
             },
             maxContentLength: MAX_REMOTE_SUBTITLE_BYTES,
             maxBodyLength: MAX_REMOTE_SUBTITLE_BYTES
